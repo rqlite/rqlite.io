@@ -6,15 +6,21 @@ weight: 35
 date: 2017-01-05
 ---
 
-rqlite replicates SQL statements through the Raft log. Each node executes the statements against its own SQLite database. A follower can execute an insert later than the leader, and a node replaying its log can execute the same insert days later. For an expression such as `datetime('now')`, all of them need to agree on what “now” means.
+## Understanding the problem
 
-For replicated writes, rqlite gives SQLite the same current time on every node. For `RANDOM()` and `RANDOMBLOB()`, rqlite rewrites supported calls in the SQL before replication.
+Suppose a customer places an order on Monday. The orders table uses `DEFAULT CURRENT_TIMESTAMP` to record when each order was placed. On Friday you add a node to the cluster. What date should you see when you look up that order on the new node?
+
+rqlite records SQL statements in the Raft log, and each node executes them against its own SQLite database. When the new node replays Monday's insert on Friday, SQLite has to fill in the order's timestamp again. If SQLite used the new node's clock, the same order would have a Monday timestamp on one node and a Friday timestamp on another.
+
+## How rqlite solves this problem
+
+The node that receives the insert on Monday records its current time alongside the statement, even if it forwards the request to the leader. When the new node replays that insert on Friday, rqlite sets SQLite's clock to the recorded time for the duration of the statement. The order keeps its Monday timestamp on every node. This is what rqlite calls *clock pinning*, and it also applies when a node replays its log after a restart.
+
+Random values pose a similar problem. For supported calls to `RANDOM()` and `RANDOMBLOB()`, the receiving node generates the value once and substitutes it into the SQL before replication. Every node then executes a statement containing the same value.
 
 ## Date and time functions
 
-The node that first receives the request records a timestamp for each statement, even if it forwards the request to the leader. The timestamp travels with the SQL in the Raft log. Each node **pins SQLite's clock** to that timestamp while it executes the statement. Every call to SQLite's built-in clock during that execution sees the same instant, including when a node replays the log after a restart or joins the cluster later.
-
-This applies to `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, and [SQLite date and time functions](https://www.sqlite.org/lang_datefunc.html) that read the current time, such as `datetime('now')`, `date()`, and `unixepoch('subsec')`. SQLite evaluates the arguments and modifiers as usual. An expression with a fixed input, such as `date('2025-01-01')`, needs no clock reading.
+Clock pinning applies to `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, and [SQLite date and time functions](https://www.sqlite.org/lang_datefunc.html) that read the current time, such as `datetime('now')`, `date()`, and `unixepoch('subsec')`. SQLite evaluates the arguments and modifiers as usual. An expression with a fixed input, such as `date('2025-01-01')`, needs no clock reading.
 
 ### Defaults, triggers, and parameters
 
