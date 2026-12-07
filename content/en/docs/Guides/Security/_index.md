@@ -79,7 +79,7 @@ Create a separate user for each client, or class of client, and grant that user 
 - Do not grant the _all_ permission to application users. Reserve it for administrators.
 - Grant clients that only read the database the _query_ permission alone. The [`/db/query` endpoint](/docs/api/api/) uses a read-only connection to the rqlite database and rejects database writes. This permission allows reading the database's contents; it does not restrict access to particular tables or rows, or impose resource limits on queries.
 - Keep _backup_ separate from ordinary application access: it permits exporting the database.
-- Do not grant _status_ merely to enable health checks. It also permits access to `/nodes`, `/debug/vars`, and `/debug/pprof`, which expose topology, runtime, and diagnostic information. Use _ready_ alone for readiness probes.
+- Do not grant _status_ merely to enable health checks. It also permits access to `/nodes` and `/debug/vars` which expose topology and diagnostic information. Use _ready_ alone for readiness probes.
 - Omit the `*` user from the production baseline. Any permission granted to it is available without valid credentials.
 - Use a dedicated user for nodes joining the cluster, rather than an administrator's credentials. That user needs only the _join_ (or _join-read-only_) permission, plus _remove_ if nodes auto-remove themselves on shutdown.
 
