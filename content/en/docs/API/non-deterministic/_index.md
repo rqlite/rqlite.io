@@ -109,6 +109,17 @@ INSERT INTO foo (id, created) VALUES (1, datetime('now'));
 ```
 rqlite rewrites `datetime('now')` before the statement is stored in the Raft log, so every node writes the same value. Alternatively, generate the value in your application and pass it in.
 
+## Local time
+SQLite works in UTC unless you ask otherwise. The `localtime` modifier asks for the time as it is shown on the clock of the computer running SQLite:
+```
+INSERT INTO foo (id, created) VALUES (1, datetime('now', 'localtime'));
+```
+rqlite makes sure every node agrees on what `now` is. But each node then converts that time to its own local time, using the time zone its operating system is set to. If one node is set to UTC and another is set to Tokyo time, the first stores `2026-12-06 23:34:40` for this row, and the second stores `2026-12-07 08:34:40`.
+
+The `utc` modifier, which converts a local time to UTC, uses the time zone of the node in the same way. Both modifiers behave like this wherever they are used in a statement which changes the database, including column defaults and triggers.
+
+Whether this matters depends on how your nodes are set up. If every node is set to the same time zone, each will store the same value. If your nodes may be set to different time zones, you can store times in UTC, and convert them to local time when you read them or in your application.
+
 ## Try it out
 You can examine how rqlite rewrites SQL statements, but without making any changes to the database. Send any SQL statement to the special endpoint `/db/sql` and rqlite will return the rewritten statement. For example:
 ```bash
