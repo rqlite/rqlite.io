@@ -1,154 +1,97 @@
 ---
 title: "Non-deterministic functions"
 linkTitle: "Non-deterministic functions"
-description: "How rqlite handles non-deterministic functions"
+description: "How rqlite handles SQLite's current time and random functions across a cluster"
 weight: 35
 date: 2017-01-05
 ---
 
 ## Understanding the problem
-rqlite performs _statement-based replication_. This means that every SQL statement is usually stored in the Raft log exactly in the form it was received. Each rqlite node then reads the Raft log and applies the SQL statements it finds there to its own local copy of SQLite.
 
-But if a SQL statement contains a [non-deterministic function](https://www.sqlite.org/deterministic.html), this type of replication can result in different SQLite data on each node -- which is not meant to happen. For example, the following statement could result in a different SQLite database on each node:
-```
-INSERT INTO foo (n) VALUES(random());
-```
-This is because `RANDOM()` is evaluated by each node independently, and `RANDOM()` will almost certainly return a different value on each node.
+Suppose a customer places an order on Monday. The orders table uses `DEFAULT CURRENT_TIMESTAMP` to record when each order was placed. On Friday you add a node to the cluster. What date should you see when you look up that order on the new node?
+
+rqlite records SQL statements in the Raft log, and each node executes them against its own SQLite database. When the new node replays Monday's insert on Friday, SQLite has to fill in the order's timestamp again. If SQLite used the new node's clock, the same order would have a Monday timestamp on one node and a Friday timestamp on another.
 
 ## How rqlite solves this problem
-An rqlite node addresses this issue by evaluating certain non-deterministic functions and _rewriting_ the SQL statement with their results before writing it to the Raft log. The rewritten statement is then applied to the SQLite database as usual.
 
-## What does rqlite rewrite?
+The node that receives the insert on Monday records its current time alongside the statement, even if it forwards the request to the leader. When the new node replays that insert on Friday, rqlite sets SQLite's clock to the recorded time for the duration of the statement. The order keeps its Monday timestamp on every node. This is what rqlite calls *clock pinning*, and it also applies when a node replays its log after a restart.
+
+Random values pose a similar problem. For supported calls to `RANDOM()` and `RANDOMBLOB()`, the receiving node generates the value once and substitutes it into the SQL before replication. Every node then executes a statement containing the same value.
+
+## Date and time functions
+
+Clock pinning applies to `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, and [SQLite date and time functions](https://www.sqlite.org/lang_datefunc.html) that read the current time, such as `datetime('now')`, `date()`, and `unixepoch('subsec')`. SQLite evaluates the arguments and modifiers as usual. An expression with a fixed input, such as `date('2025-01-01')`, needs no clock reading.
+
+### Defaults, triggers, and parameters
+
+A column with `DEFAULT CURRENT_TIMESTAMP` gets the time of the insert, even when the insert omits that column. A trigger fired by the insert sees the same time. Expressions evaluated through a view also see the statement's time. SQLite's own restrictions on non-deterministic expressions still apply, for example in generated columns and expression indexes.
+
+This request uses both a default and a bound parameter:
+
+```bash
+curl -XPOST 'localhost:4001/db/execute' -H 'Content-Type: application/json' -d '[
+  "CREATE TABLE events (id INTEGER PRIMARY KEY, created_at TEXT DEFAULT CURRENT_TIMESTAMP, observed_at TEXT)",
+  ["INSERT INTO events (observed_at) VALUES (datetime(?))", "now"]
+]'
+```
+
+For that row, `created_at` and `observed_at` contain the same UTC timestamp on every node. You can bind `"now"` because SQLite reads the pinned clock when it evaluates `datetime(?)`.
+
+### Batches and transactions
+
+Each statement entry in a JSON request gets its own timestamp, including in a transaction. SQLite uses millisecond precision, so two entries can have the same time. If you put several SQL statements in **one string**, they share one timestamp. A SQL script sent to `/db/load` likewise has one timestamp for the whole script.
+
+With `?transaction`, SQLite can also write rows during commit. For example, flushing an FTS5 index can fire a trigger that inserts an audit row. Those writes use the timestamp of the last statement executed in the request.
+
+### Which requests use pinned time?
+
+| Request | How SQLite gets the current time |
+| --- | --- |
+| `/db/execute` | Each statement uses its recorded time. |
+| `/db/execute?queue` | Each queued entry keeps its original timestamp when requests are batched. Queued writes always use pinned time, even with `norwtime`. |
+| `/db/request` | When the request goes through the Raft log, every statement uses its recorded time, including a `SELECT` in the same request as a write. A read-only request served without going through the log uses the executing node's clock. |
+| `/db/load` | SQL text uses the script's recorded time. Loading a binary SQLite database copies the stored values. |
+| `/db/query` | The read connection uses the executing node's clock. With explicit `level=strong`, rqlite rewrites recognized time expressions in the query text before execution unless you specify `norwtime` or `noparse`. |
+
+To let each node use its own clock for a write, add `?norwtime` to an ordinary `/db/execute`, `/db/request`, or SQL-text `/db/load` request. With this option, time-dependent writes can store different values on different nodes. Skipping SQL parsing with `?noparse` leaves clock pinning enabled.
+
+### Local time and extensions
+
+SQLite's built-in current time is UTC. With `datetime('now', 'localtime')`, every node starts with the same instant, but each converts it using its operating system's time zone rules. For example, at midnight UTC a node set to UTC stores `00:00:00` as the time of day, while a node set to Tokyo stores `09:00:00`. The `utc` modifier also depends on the host's rules when it converts a local time to UTC. For reproducible writes across nodes and later log replay, store UTC and convert for display, or ensure the nodes use matching time zones and time zone data.
+
+For a [SQLite extension](/docs/guides/extensions/), the clock it reads determines the result. An extension that evaluates `CURRENT_TIMESTAMP` on the executing SQLite connection sees the pinned time. An extension that reads the operating system clock directly can return a different value on each node. For such a function, supply a fixed value as a parameter if the result must be identical across replicas.
+
+## Random functions
 
 ### `RANDOM()`
-A SQL statement containing [`RANDOM()`](https://www.sqlite.org/lang_corefunc.html#random) is rewritten if **either** of the following is true:
-- The statement is part of a write-request i.e. the request is sent to the `/db/execute` HTTP API.
-- The statement is part of a read-request i.e. the request is sent to the `/db/query` HTTP API **and** the read-request is made with _Strong_ read consistency.
 
-It is **not** rewritten if **either** of the following is true:
-- `RANDOM()` is used as an `ORDER BY` qualifier. This does mean that certain `INSERT` statements are not rewritten e.g. `INSERT INTO foo (x) SELECT x FROM bar ORDER BY RANDOM()`. Executing such a statement may result in different data on each node.
-- The HTTP request containing the SQL statement has the query parameter `norwrandom` present.
+The receiving node replaces eligible calls to [`RANDOM()`](https://www.sqlite.org/lang_corefunc.html#random) with a random integer literal before the SQL goes into the Raft log. For example, every replica executing this insert stores the same random value:
 
-`RANDOM()` is replaced with a random integer between -9223372036854775808 and +9223372036854775807 by the rqlite node that first receives the SQL statement.
+```bash
+curl -XPOST 'localhost:4001/db/execute' -H 'Content-Type: application/json' -d '[
+  "INSERT INTO foo(n) VALUES(RANDOM())"
+]'
+```
+
+rqlite applies random rewriting to `/db/execute`, `/db/request`, and explicit `level=strong` queries on `/db/query`. You can disable it with `?norwrandom`. Skipping parsing with `?noparse` also skips random rewriting.
+
+An `ORDER BY RANDOM()` expression stays in the SQL. A write such as `INSERT INTO foo(n) SELECT n FROM bar ORDER BY RANDOM() LIMIT 1` can therefore select a different row on each node. Random calls stored in the schema, such as in a column default or trigger, also run independently on each node. If the stored value must agree, supply it in the insert.
 
 ### `RANDOMBLOB(N)`
-Any statement containing [`RANDOMBLOB(N)`](https://www.sqlite.org/lang_corefunc.html#randomblob) is rewritten using the same rules as `RANDOM()` except that it is replaced by a literal blob value containing N random bytes.
 
-#### Examples
-```bash
-# Will be rewritten
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '[
-    "INSERT INTO foo(id, age) VALUES(1234, RANDOM())"
-]'
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '[
-    "INSERT INTO bar(uuid) VALUES(hex(RANDOMBLOB(N)))"
-]'
-
-# RANDOM() rewriting explicitly disabled at request-time
-curl -XPOST 'localhost:4001/db/execute?norwrandom' -H "Content-Type: application/json" -d '[
-    "INSERT INTO foo(id, age) VALUES(1234, RANDOM())"
-]'
-
-# Not rewritten
-curl -G 'localhost:4001/db/query' --data-urlencode 'q=SELECT * FROM foo WHERE id = RANDOM()'
-
-# Rewritten
-curl -G 'localhost:4001/db/query?level=strong' --data-urlencode 'q=SELECT * FROM foo WHERE id = RANDOM()'
-```
-
-### Date and time functions
-An example of a non-deterministic time function in SQLite is:
-
-`INSERT INTO datetime_text (d1) VALUES(datetime('now'))`
-
-This is non-deterministic because `now` is evaluated at the moment of SQLite execution, and its value will change with each run. To ensure determinism, rqlite rewrites any statement containing [SQLite date and time functions](https://www.sqlite.org/lang_datefunc.html) before it is added to the Raft log. Specifically, it replaces occurrences of `now` with the current time at the moment the node receives the request containing the statement. This guarantees that the version stored in the Raft log remains constant.
-
-The keywords `CURRENT_TIMESTAMP`, `CURRENT_DATE` and `CURRENT_TIME` are SQLite shorthand for `datetime('now')`, `date('now')` and `time('now')`, and rqlite rewrites them in the same way. For example, `CURRENT_TIMESTAMP` is replaced with `datetime()` applied to the time the node received the request, so every node stores the same value.
->Like `RANDOM()`, only write requests, and queries with _Strong_ read consistency, are rewritten.
-
-#### Examples
-```bash
-# Will be rewritten
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '[
-    "INSERT INTO datetime_text (d1) VALUES(unixepoch('now'))"
-]'
-
-# Not rewritten, as rewriting is explicitly disabled at request-time
-curl -XPOST 'localhost:4001/db/execute?norwtime' -H "Content-Type: application/json" -d '[
-    "INSERT INTO datetime_text (d1) VALUES(unixepoch('now'))"
-]'
-
-# Will be rewritten, as CURRENT_TIMESTAMP is shorthand for datetime('now')
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '[
-    "INSERT INTO datetime_text (d1) VALUES(CURRENT_TIMESTAMP)"
-]'
-
-# Not rewritten, as it's a deterministic statement
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '[
-    "INSERT INTO datetime_text (d1) VALUES(date('2020-01-01'))"
-]'
-```
-
-## What rqlite doesn't rewrite
-<div style="border-left: 4px solid red; padding: 10px; background-color: #ffe6e6;">
-<strong>⚠️ Warning:</strong> rqlite doesn't currently rewrite parameters for non-deterministic functions when those parameters are passed as part of a <i>Parameterized Query</i>. Make sure you use the non-parameterized version for those statements
-</div>
-<br>
-rqlite only rewrites functions that are evaluated when the statement itself runs. Some statements instead store an expression in the database schema, and SQLite evaluates that expression later. The most common example is a column default:
-```
-CREATE TABLE foo (id INTEGER PRIMARY KEY, created DATETIME DEFAULT CURRENT_TIMESTAMP);
-INSERT INTO foo (id) VALUES (1);
-```
-The `CREATE TABLE` statement is replicated exactly as written, which is what you want -- rewriting it would fix the default to the moment the table was created. But the `INSERT` doesn't mention `created`, so there is nothing for rqlite to rewrite. Instead, each node fills in the default itself, using its own clock, when it executes the `INSERT`. As a result, the value of `created` for that row may differ slightly from node to node.
-
-The same is true of `RANDOM()` and the date and time functions when they appear in `CHECK` constraints, generated columns, index expressions, triggers, and views.
-
-Whether this matters depends on your application. If a timestamp that differs by a few milliseconds between nodes is acceptable to you, column defaults work fine. If you need exactly the same value on every node, set the column explicitly in your `INSERT`:
-```
-INSERT INTO foo (id, created) VALUES (1, datetime('now'));
-```
-rqlite rewrites `datetime('now')` before the statement is stored in the Raft log, so every node writes the same value. Alternatively, generate the value in your application and pass it in.
+rqlite rewrites [`RANDOMBLOB(N)`](https://www.sqlite.org/lang_corefunc.html#randomblob) under the same rules when the byte count is an integer literal. For example, `RANDOMBLOB(16)` becomes a blob literal containing 16 random bytes. A bound length such as `RANDOMBLOB(?)` leaves SQLite to generate the bytes on each node.
 
 ## Try it out
-You can examine how rqlite rewrites SQL statements, but without making any changes to the database. Send any SQL statement to the special endpoint `/db/sql` and rqlite will return the rewritten statement. For example:
+
+Use `/db/sql` to inspect how the SQL rewriter handles an expression without executing it:
+
 ```bash
-$ curl -XPOST 'localhost:4001/db/sql?pretty' -H "Content-Type: application/json" -d '[
->      "INSERT INTO foo(v) VALUES(RANDOM())",
->      "INSERT INTO foo(v) VALUES(RANDOMBLOB(16))"
-> ]'
-{
-    "results": [
-        {
-            "original": "INSERT INTO foo(v) VALUES(RANDOM())",
-            "rewritten": "INSERT INTO \"foo\" (\"v\") VALUES (954556320032354600)"
-        },
-        {
-            "original": "INSERT INTO foo(v) VALUES(RANDOMBLOB(16))",
-            "rewritten": "INSERT INTO \"foo\" (\"v\") VALUES (x'C3CF32746F0B10FD0D0E1F3AEC6D877B')"
-        }
-    ]
-}
-
-$ curl -G 'localhost:4001/db/sql?pretty' --data-urlencode 'q=INSERT INTO foo(t) VALUES(datetime("now"))'
-{
-    "results": [
-        {
-            "original": "INSERT INTO foo(t) VALUES(datetime(\"now\"))",
-            "rewritten": "INSERT INTO \"foo\" (\"t\") VALUES (datetime(2461077.945987))"
-        }
-    ]
-}
-
-$ curl -G 'localhost:4001/db/sql?pretty' --data-urlencode 'q=INSERT INTO foo(t) VALUES(CURRENT_TIMESTAMP)'
-{
-    "results": [
-        {
-            "original": "INSERT INTO foo(t) VALUES(CURRENT_TIMESTAMP)",
-            "rewritten": "INSERT INTO \"foo\" (\"t\") VALUES (datetime(2461077.945987))"
-        }
-    ]
-}
+curl -G 'localhost:4001/db/sql?pretty' \
+  --data-urlencode 'q=INSERT INTO foo(n) VALUES(RANDOM())'
 ```
 
+The response includes the original SQL and the rewritten SQL with a random integer literal. The analyzer can also show rewrites for time expressions. Replicated writes handle time by recording the timestamp alongside the SQL, so the analyzer's time substitution does not show what those writes put in the log.
+
 ## Credits
+
 Many thanks to [Ben Johnson](https://github.com/benbjohnson) who wrote the SQLite parser used by rqlite.
