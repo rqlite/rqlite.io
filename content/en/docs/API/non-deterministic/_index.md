@@ -89,4 +89,4 @@ If a table reaches the largest row ID SQLite allows, SQLite chooses the row ID f
 
 ## Credits
 
-Many thanks to [Ben Johnson](https://github.com/benbjohnson) who wrote the SQLite parser used by rqlite.
+In earlier releases rqlite handled non-deterministic statements by parsing and rewriting the SQLite statements. Many thanks to [Ben Johnson](https://github.com/benbjohnson) who wrote the SQLite parser that rqlite used during those earlier releases.
