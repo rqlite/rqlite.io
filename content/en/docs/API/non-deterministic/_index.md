@@ -14,7 +14,7 @@ There are a few [cases worth knowing about](#cases-worth-knowing-about), describ
 
 Suppose a customer places an order on Monday. The orders table uses `DEFAULT CURRENT_TIMESTAMP` to record when each order was placed. On Friday you add a node to the cluster. What date should you see when you look up that order on the new node?
 
-rqlite records SQL statements in the Raft log, and each node executes them against its own SQLite database. When the new node replays Monday's insert on Friday, SQLite has to fill in the order's timestamp again. If SQLite used the new node's clock, the same order would have a Monday timestamp on one node and a Friday timestamp on another.
+rqlite records SQL statements in the Raft log, and each node executes them against its own SQLite database.[^1] When the new node replays Monday's insert on Friday, SQLite has to fill in the order's timestamp again. If SQLite used the new node's clock, the same order would have a Monday timestamp on one node and a Friday timestamp on another.
 
 Random values raise the same question. If the orders table also gave each order a token using `DEFAULT (hex(randomblob(16)))`, and each node generated the token for itself, the same order would have a different token on every node.
 
@@ -90,3 +90,5 @@ If a table reaches the largest row ID SQLite allows, SQLite chooses the row ID f
 ## Credits
 
 In earlier releases rqlite handled non-deterministic statements by parsing and rewriting the SQLite statements. Many thanks to [Ben Johnson](https://github.com/benbjohnson) who wrote the SQLite parser that rqlite used during those earlier releases.
+
+[^1]:In other words, rqlite performs _statement-based replication_
