@@ -15,35 +15,45 @@ The diagram below shows the high-level architecture of an rqlite node.
 ## Design presentations
 These presentations explain the design of rqlite and the distributed systems principles behind it.
 - [_Build your own Distributed System using Go_](https://www.philipotoole.com/gophercon2023) given at [GopherCon 2023](https://www.gophercon.com/). While not specifically about rqlite, it explains the key principles behind building a system such as rqlite. You can also view [a recording of this talk on YouTube](https://www.youtube.com/watch?v=8XbxQ1Epi5w).
-- [Presentation](https://docs.google.com/presentation/d/1E0MpQbUA6JOP2GjA60CNN0ER8fia0TP6kdJ41U9Jdy4/edit#slide=id.p) given to Hacker Nights NYC, March 2022.
-- [Presentation]( https://www.philipotoole.com/2021-rqlite-cmu-tech-talk) given to the [Carnegie Mellon Database Group](https://db.cs.cmu.edu/), [September 2021](https://db.cs.cmu.edu/events/vaccination-2021-rqlite-the-distributed-database-built-on-raft-and-sqlite-philip-otoole/). There is also a [video recording](https://www.youtube.com/watch?v=JLlIAWjvHxM) of the talk.
-- [Presentation](https://docs.google.com/presentation/d/1lSNrZJUbAGD-ZsfD8B6_VPLVjq5zb7SlJMzDblq2yzU/edit?usp=sharing) given to the University of Pittsburgh, April 2018.
-- [Presentation](https://www.slideshare.net/PhilipOToole/rqlite-replicating-sqlite-via-raft-consensu) given at the [GoSF](https://www.meetup.com/golangsf/) [April 2016](https://www.meetup.com/golangsf/events/230127735/) Meetup.
+- [_rqlite: the lightweight, distributed database built on Raft and SQLite_](https://docs.google.com/presentation/d/1E0MpQbUA6JOP2GjA60CNN0ER8fia0TP6kdJ41U9Jdy4/edit#slide=id.p) given to Hacker Nights NYC, March 2022.
+- [_rqlite: The Distributed Database Built on Raft and SQLite_](https://www.philipotoole.com/2021-rqlite-cmu-tech-talk) given to the [Carnegie Mellon Database Group](https://db.cs.cmu.edu/), [September 2021](https://db.cs.cmu.edu/events/vaccination-2021-rqlite-the-distributed-database-built-on-raft-and-sqlite-philip-otoole/). There is also a [video recording](https://www.youtube.com/watch?v=JLlIAWjvHxM) of the talk.
+- [_rqlite: replicating SQLite using Raft Consensus_](https://docs.google.com/presentation/d/1lSNrZJUbAGD-ZsfD8B6_VPLVjq5zb7SlJMzDblq2yzU/edit?usp=sharing) given to the University of Pittsburgh, April 2018.
+- [_rqlite - replicating SQLite via Raft consensus_](https://www.slideshare.net/PhilipOToole/rqlite-replicating-sqlite-via-raft-consensu) given at the [GoSF](https://www.meetup.com/golangsf/) [April 2016](https://www.meetup.com/golangsf/events/230127735/) Meetup.
 
 ## Blog posts
 
-The most important design articles, linked below, show how the database has evolved through the years:
-- [Introduction to replicating SQLite with Raft](https://www.philipotoole.com/replicating-sqlite-using-raft-consensus/) (2014)
-- [Moving to an upgraded Raft consensus system](https://www.philipotoole.com/rqlite-replicated-sqlite-with-new-raft-consensus-and-api/) (2016)
-- [Building an rqlite discovery service using AWS Lambda](https://www.philipotoole.com/building-a-cluster-discovery-service-with-aws-lambda-and-dynamodb/) (2017)
-- [Moving from JSON to Protocol Buffers for internal data structures](https://www.philipotoole.com/moving-to-protocol-buffers-with-rqlite-5-7-0/) (2020)
-- [Comparing disk usage across database releases](https://www.philipotoole.com/rqlite-5-10-0-released-comparing-its-disk-usage-to-5-6-0/) (2021)
-- [7 years of open-source database development - lessons learned](https://www.philipotoole.com/7-years-of-open-source-database-development-lessons-learned/) (2021)
-- [The evolution of a distributed database design](https://www.philipotoole.com/rqlite-6-0-0-building-for-the-future/) (2021)
-- [Static linking and smaller Docker images](https://www.philipotoole.com/rqlite-static-linking-and-smaller-docker-images/) (2021)
-- [Designing node discovery and automatic clustering](https://www.philipotoole.com/rqlite-7-0-designing-node-discovery-and-automatic-clustering/) (2022)
-- [Evaluating rqlite consistency with Jepsen-style testing](https://www.philipotoole.com/testing-rqlite-read-consistency/) (2022)
-- [Trading durability for write performance](https://www.philipotoole.com/rqlite-trading-durability-for-performance/) (2022)
-- [How rqlite exposed a bug in SQLite](https://www.philipotoole.com/how-i-found-a-bug-in-sqlite/) (2022)
-- [9 years of open-source database development](https://www.philipotoole.com/9-years-of-open-source-database-development-the-design-docs/) (2023)
-- [Adding large data set support](https://www.philipotoole.com/rqlite-8-0-large-dataset-support-and-core-feature-upgrades/) (2023)
-- [Faster reads, Same Guarantees: Linearizable Consistency in rqlite](https://philipotoole.com/faster-reads-same-guarantees-linearizable-consistency-in-rqlite-8-32/) (2024)
-- [How rqlite is tested](https://philipotoole.com/how-is-rqlite-tested/) (2025)
-- [rqlite turns 10: Observations from a decade building Distributed Systems](https://philipotoole.com/rqlite-turns-10-lessons-from-a-decade-of-building-distributed-systems/) (2025)
-- [Fast restarts with gigabyte datasets](https://philipotoole.com/rqlite-9-2-the-distributed-database-built-on-sqlite-fast-restarts-with-gb-datasets/) (2025)
-- [How (and why) rqlite takes control of the SQLite Write-Ahead Log](https://philipotoole.com/how-and-why-rqlite-takes-control-of-the-sqlite-write-ahead-log/) (2026)
-- [Teaching distributed SQLite to agree on what time it is](https://philipotoole.com/teaching-distributed-sqlite-to-agree-on-what-time-it-is/) (2026)
+The most important design articles are grouped below by topic:
+
+### SQLite internals and determinism
 - [Loading the dice in SQLite](https://philipotoole.com/loading-the-dice-in-sqlite/) (2026)
+- [Teaching distributed SQLite to agree on what time it is](https://philipotoole.com/teaching-distributed-sqlite-to-agree-on-what-time-it-is/) (2026)
+- [How (and why) rqlite takes control of the SQLite Write-Ahead Log](https://philipotoole.com/how-and-why-rqlite-takes-control-of-the-sqlite-write-ahead-log/) (2026)
+- [How rqlite exposed a bug in SQLite](https://www.philipotoole.com/how-i-found-a-bug-in-sqlite/) (2022)
+
+### Consensus, consistency, and performance
+- [Fast restarts with gigabyte datasets](https://philipotoole.com/rqlite-9-2-the-distributed-database-built-on-sqlite-fast-restarts-with-gb-datasets/) (2025)
+- [Faster reads, Same Guarantees: Linearizable Consistency in rqlite](https://philipotoole.com/faster-reads-same-guarantees-linearizable-consistency-in-rqlite-8-32/) (2024)
+- [Adding large data set support](https://www.philipotoole.com/rqlite-8-0-large-dataset-support-and-core-feature-upgrades/) (2023)
+- [Trading durability for write performance](https://www.philipotoole.com/rqlite-trading-durability-for-performance/) (2022)
+
+### Clustering and node discovery
+- [Designing node discovery and automatic clustering](https://www.philipotoole.com/rqlite-7-0-designing-node-discovery-and-automatic-clustering/) (2022)
+- [Building an rqlite discovery service using AWS Lambda](https://www.philipotoole.com/building-a-cluster-discovery-service-with-aws-lambda-and-dynamodb/) (2017)
+
+### Testing and correctness
+- [How rqlite is tested](https://philipotoole.com/how-is-rqlite-tested/) (2025)
+- [Evaluating rqlite consistency with Jepsen-style testing](https://www.philipotoole.com/testing-rqlite-read-consistency/) (2022)
+
+### History and retrospectives
+- [rqlite turns 10: Observations from a decade building Distributed Systems](https://philipotoole.com/rqlite-turns-10-lessons-from-a-decade-of-building-distributed-systems/) (2025)
+- [9 years of open-source database development](https://www.philipotoole.com/9-years-of-open-source-database-development-the-design-docs/) (2023)
+- [Static linking and smaller Docker images](https://www.philipotoole.com/rqlite-static-linking-and-smaller-docker-images/) (2021)
+- [The evolution of a distributed database design](https://www.philipotoole.com/rqlite-6-0-0-building-for-the-future/) (2021)
+- [7 years of open-source database development - lessons learned](https://www.philipotoole.com/7-years-of-open-source-database-development-lessons-learned/) (2021)
+- [Comparing disk usage across database releases](https://www.philipotoole.com/rqlite-5-10-0-released-comparing-its-disk-usage-to-5-6-0/) (2021)
+- [Moving from JSON to Protocol Buffers for internal data structures](https://www.philipotoole.com/moving-to-protocol-buffers-with-rqlite-5-7-0/) (2020)
+- [Moving to an upgraded Raft consensus system](https://www.philipotoole.com/rqlite-replicated-sqlite-with-new-raft-consensus-and-api/) (2016)
+- [Introduction to replicating SQLite with Raft](https://www.philipotoole.com/replicating-sqlite-using-raft-consensus/) (2014)
 
 You can find many other details on rqlite from the [rqlite blog](https://www.philipotoole.com/tag/rqlite/).
 
