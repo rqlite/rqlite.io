@@ -22,7 +22,7 @@ These presentations explain the design of rqlite and the distributed systems pri
 
 ## Blog posts
 
-The most important design articles are grouped below by topic (newest first within each category):
+The most important design articles are grouped below by topic:
 
 ### SQLite internals and determinism
 - [Loading the dice in SQLite](https://philipotoole.com/loading-the-dice-in-sqlite/) (2026)
