@@ -1,7 +1,7 @@
 
 ---
-title: "Web Console"
-linkTitle: "Web Console"
+title: "Web console"
+linkTitle: "Web console"
 description: "The built-in web console for rqlite"
 weight: 27
 date: 2017-01-05
