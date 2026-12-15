@@ -65,6 +65,10 @@ All the statements in one request draw their values from a single sequence, whic
 
 With `?transaction`, SQLite can also write rows during commit. For example, flushing an FTS5 index can fire a trigger that inserts an audit row. Those writes use the timestamp of the last statement executed in the request, and continue the request's sequence of random values.
 
+### Automatic row IDs
+
+If a table reaches the largest row ID SQLite allows, [SQLite chooses the row ID](https://www.sqlite.org/autoinc.html) for each later insert at random. rqlite also handles this, and every node in the cluster will choose the same row ID for a given insert.
+
 ## Cases worth knowing about
 
 ### Reads
@@ -82,10 +86,6 @@ SQLite's built-in current time is UTC. With `datetime('now', 'localtime')`, ever
 ### Extensions
 
 For a [SQLite extension](/docs/guides/extensions/), where a function gets its time or its random values determines the result. An extension that evaluates `CURRENT_TIMESTAMP` on the executing SQLite connection sees the pinned time. An extension that reads the operating system clock directly, or generates random values of its own, as many UUID functions do, can return a different value on each node. If the result must be identical across replicas, supply the value as a parameter, or build it from the built-in functions. For example, `lower(hex(randomblob(16)))` gives a random 32-character identifier which is the same on every node.
-
-### Automatic row IDs
-
-If a table reaches the largest row ID SQLite allows, SQLite chooses the row ID for each later insert at random from those not in use. Each node makes that choice for itself, so a row could get a different ID on different nodes. Supplying the ID in the insert avoids this.
 
 ## Credits
 
