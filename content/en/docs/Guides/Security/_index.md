@@ -92,7 +92,7 @@ Each user can be granted one or more of the following permissions:
 - _join_: user can join a cluster. In practice only a node joins a cluster, so it's the joining node that must supply the credentials.
 - _join-read-only_: user can join a cluster, but only as a [read replica](/docs/clustering/read-replicas/).
 - _leader-ops_: user can perform Leader-related operations via `/leader`.
-- _load_: user may load a SQLite dump file into a node via the `/db/load` or `/boot` endpoints.
+- _load_: user may load a SQLite dump file into a node via the `/db/load` or `/boot` endpoints. Note that this permission also implicitly grants _execute_ permission.
 - _promote_: user can promote a non-voting node to a voter.
 - _query_: user may access the query endpoint at `/db/query` and the SQL rewriting endpoint at `/db/sql`.
 - _ready_: user can retrieve node readiness via `/readyz`.
