@@ -388,7 +388,7 @@ Certain `PRAGMA` directives will interfere with the proper operation of rqlite. 
 - `PRAGMA journal_mode` - rqlite **requires** the SQLite database to be in WAL mode at all times. Don't change the _journaling_ mode.
 - `PRAGMA wal_checkpoint` - rqlite **requires exclusive control over the WAL**. Don't checkpoint rqlite.
 - `PRAGMA wal_autocheckpoint=N` - rqlite **requires exclusive control over the WAL**. Don't modify WAL checkpointing.
-- `PRAGMA synchronous=N` - Don't change how rqlite manages writes to disk.
+- `PRAGMA synchronous=N` - Don't change how rqlite writes to disk.
 - `PRAGMA optimize` - Don't explicitly optimize the database as it can result in different query statistics on each node. Instead let rqlite [automatically optimize](/docs/guides/performance/) the database for you.
 > rqlite checks all requests for the presence of prohibited `PRAGMA` statements. If it detects such a statement it will return an error.
 
