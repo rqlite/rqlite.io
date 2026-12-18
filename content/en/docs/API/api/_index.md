@@ -389,6 +389,7 @@ Certain `PRAGMA` directives will interfere with the proper operation of rqlite. 
 - `PRAGMA wal_checkpoint` - rqlite **requires exclusive control over the WAL**. Don't checkpoint rqlite.
 - `PRAGMA wal_autocheckpoint=N` - rqlite **requires exclusive control over the WAL**. Don't modify WAL checkpointing.
 - `PRAGMA synchronous=N` - Don't change how rqlite manages writes to disk.
+- `PRAGMA optimize` - Don't explicitly optimize the database as it can result in different query statistics on each node. Instead let rqlite [automatically optimize](/docs/guides/performance/) the database for you.
 > rqlite checks all requests for the presence of prohibited `PRAGMA` statements. If it detects such a statement it will return an error.
 
 If you have a question about a particular `PRAGMA` command, you should discuss it on the [rqlite Slack](https://www.rqlite.io/join-slack), or ask a question on [GitHub](https://github.com/rqlite/rqlite/).
