@@ -45,14 +45,12 @@ rqlited -auto-vacuum-int=24h # rqlite will automatically run a VACUUM every day
 
 >Be sure to study the SQLite VACUUM documentation, as VACUUM may alter the database in a way you do not want. Performing a VACUUM may temporarily double the disk usage of rqlite, so make sure you have enough free disk space or VACUUM may fail. Writes are also **blocked** while a VACUUM is taking place.
 
-### Optimize
-rqlite is also compatible with [`PRAGMA optimize`](https://www.sqlite.org/pragma.html#pragma_optimize). Issuing this command instructs SQLite to analyze its tables, gathering statistics which can improve query performance.
+### Optimizing for Query Performance
+The SQLite documentation recommends periodically optimizing the database. Such optimization improves query performance. The standard way to do this is by issuing [`PRAGMA optimize`](https://www.sqlite.org/pragma.html#pragma_optimize) but this is not compatible with rqlite as it can result in slightly different table-related statistics on each node. This, in turn, risks different data on each node if a write request depends on a query e.g. an `INSERT` statement that depends on a `SELECT`. Therefore rqlite blocks `PRAGMA optimize`.
+
+Instead rqlite automatically performs the optimization, in a safe manner, once a day. You can change the optimization interval, or disable automatic optimization entirely, via the `-auto-optimize-int` command-line flag. For example:
 ```bash
-curl -XPOST 'localhost:4001/db/execute' -H "Content-Type: application/json" -d '["PRAGMA optimize"]'
-```
-The SQLite documentation recommends periodically optimizing the database. Therefore rqlite automatically performs an optimize once a day. You can change the optimization interval, or disable automatic optimization entirely, via the `-auto-optimize-int` command-line flag. For example:
-```bash
-rqlited -auto-optimize-int=6h # rqlite will run 'PRAGMA optimize' every six hours
+rqlited -auto-optimize-int=6h # rqlite will optimize the database every six hours
 rqlited -auto-optimize-int=0h # Disable automatic optimization
 ```
 
