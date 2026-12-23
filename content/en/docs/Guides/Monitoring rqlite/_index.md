@@ -17,11 +17,7 @@ In the node's [web console](/docs/ui/), select **Operations → Monitoring**. Yo
 
 Each node automatically samples its own metrics **every 10 seconds** and keeps **up to 30 minutes** of history in an in-memory ring buffer. The console can show what led up to an incident even if it was closed at the time. On restart, the node restores recent samples from its data directory if the node ID is unchanged. Gaps can appear while the node is down.
 
-Start with **rqlite** to compare request load with Raft performance. If requests slowed down, check **SQLite** for a change in database activity and **Go Runtime** for a rise in memory consumption over the same period. Choose **About this chart** from a chart's menu for details.
-
-Choose a time range of **1, 5, 15, or 30 minutes**. Use **Pause** to hold the view while the node keeps sampling. Hover over a chart to inspect a reading, or select a series in the legend to hide or show it. A gap in a rate chart can indicate a missing sample or a counter reset.
-
-To share a finding, open the chart menu and choose **Download CSV**, **Copy as image**, or **Download SVG**.
+Start with **rqlite** to compare request load with Raft performance. If requests slowed down, check **SQLite** for a change in database activity and **Go Runtime** for a rise in memory consumption over the same period.
 
 ## Export metrics with OpenTelemetry
 
