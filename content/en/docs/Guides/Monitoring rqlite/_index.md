@@ -9,7 +9,7 @@ weight: 50
 - **What happened in the last 30 minutes?** Open the [Monitoring tab](#monitoring-tab) on the affected node. No setup is required.
 - **How do I monitor the whole cluster over time?** [Export metrics with OpenTelemetry](#export-metrics-with-opentelemetry) from every node to your monitoring system for dashboards, retention, and alerts.
 
-> The Monitoring tab, recent metrics API, and detailed OTLP export diagnostics are new in rqlite 10.11.0.
+> The Monitoring tab and detailed OTLP export diagnostics are new in rqlite 10.11.0.
 
 ## Monitoring tab
 
@@ -63,32 +63,6 @@ curl -fsS 'http://localhost:4001/status?key=otlp_metrics&pretty'
 Finally, check your monitoring system for `service.name=rqlite` and group by `service.instance.id` (the node ID). Confirm that every node is reporting. If exports succeed but data is missing, check the Collector's metrics pipeline and its connection to your monitoring system.
 
 If the Collector becomes unavailable, rqlite continues serving requests and attempts a fresh export at the next interval. It does not replay the ring buffer. Alert on missing data from each node so that a break in reporting is visible.
-
-## Recent metrics API
-
-Use `/metrics/samples` to save a node's history before new samples replace it. The response includes the node ID, collection interval, and a `values` array ordered from oldest to newest. This example saves the full window and uses `jq` to display the latest sample.
-
-```bash
-curl -fsS http://localhost:4001/metrics/samples > samples.json
-jq '.values[-1]' samples.json
-```
-
-To poll for new samples, pass the last timestamp from the previous nonempty response as `since`. The node returns only samples **after** that timestamp. Keep the previous timestamp if the array is empty.
-
-```bash
-last=$(jq -r '.values[-1].timestamp' samples.json)
-curl -fsSG http://localhost:4001/metrics/samples --data-urlencode "since=$last"
-```
-
-To inspect a point in time, use `at` in place of `since`. The node returns the most recent sample at or before that time, or HTTP 404 if none is available. Both parameters take RFC 3339 timestamps.
-
-To see which metrics your version of rqlite collects, request `/metrics/metadata`. It lists the type, unit, and description of each metric, grouped by the same categories you see in the samples.
-
-```bash
-curl -fsS 'http://localhost:4001/metrics/metadata?pretty'
-```
-
-With [authentication](/docs/guides/security/) enabled, reading samples and metadata requires the `status` permission. Opening the console also requires `ui`.
 
 ## Readiness checks
 
