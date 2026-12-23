@@ -28,13 +28,13 @@ Each `rqlited` process can send metrics to an OpenTelemetry Collector over OTLP/
 Add `-otlp-endpoint` to each node's existing startup command before the data directory. Use the Collector's `host:port` without a URL scheme or path. This example exports over TLS every 15 seconds.
 
 ```bash
-rqlited -otlp-endpoint collector.example.com:4317 -otlp-metrics-interval 15s /var/lib/rqlite
+rqlited -otlp-endpoint collector.example.com:4317 -otlp-metrics-interval 15s ~/data.1
 ```
 
 For a local Collector listening on a plaintext gRPC port, use `-otlp-insecure`. This example uses the default export interval of **30 seconds**.
 
 ```bash
-rqlited -otlp-endpoint 127.0.0.1:4317 -otlp-insecure /var/lib/rqlite
+rqlited -otlp-endpoint 127.0.0.1:4317 -otlp-insecure ~/data.1
 ```
 
 Set `-otlp-metrics-interval` to any positive duration. Changing the export interval leaves the console's 10-second sampling interval unchanged.
