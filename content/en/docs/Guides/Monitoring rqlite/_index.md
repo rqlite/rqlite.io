@@ -21,7 +21,7 @@ Start with **rqlite** to compare request load with Raft performance. If requests
 
 ## Export metrics with OpenTelemetry
 
-Each `rqlited` process can send rqlite and Go runtime metrics to an OpenTelemetry Collector over OTLP/gRPC. Export is disabled by default. [Configure the Collector](https://opentelemetry.io/docs/collector/configuration/) to accept OTLP over gRPC and include the receiver in a metrics pipeline that sends data to your monitoring system.
+Each `rqlited` process can send metrics to an OpenTelemetry Collector over OTLP/gRPC. Export is disabled by default. [Configure the Collector](https://opentelemetry.io/docs/collector/configuration/) to accept OTLP over gRPC and include the receiver in a metrics pipeline that sends data to your monitoring system.
 
 ### Configure each node
 
