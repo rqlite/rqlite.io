@@ -56,7 +56,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-http-pprof</code></td>
 		<td>Enable serving of pprof profiling information over HTTP.
-		    <br><br>When set, Go profiling information is available at /debug/pprof on the HTTP API. It is disabled by default because profiling data can reveal details of the running process, and capturing a profile consumes resources on the node. Only enable it when you need to profile a node.
+		    <br><br>When set, Go profiling information is available under &lt;code&gt;/debug/pprof&lt;/code&gt; on the HTTP API. It is disabled by default because profiling data can reveal details of the running process, and capturing a profile consumes resources on the node. Only enable it when you need to profile a node.
 </td>
 	</tr>
 </table>
@@ -375,14 +375,14 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	</tr>
 	<tr>
 		<td><code>-auto-vacuum-int</code></td>
-		<td>Period between automatic VACUUMs. If not set, not enabled.
-		    <br><br>If set to a non-zero interval rqlite will execute VACUUM on the specified interval. This can help reduce SQLite disk usage, but writes are blocked while a VACUUM takes place. See the SQLite documentation for more information.
+		<td>Interval between automatic VACUUMs scheduled by the leader. Set to 0s to disable.
+		    <br><br>At each interval the leader submits VACUUM through Raft. This can reduce SQLite disk usage, but it blocks writes while it runs. Setting the interval to zero disables scheduling on this node. It still applies VACUUM commands from the leader.
 </td>
 	</tr>
 	<tr>
 		<td><code>-auto-optimize-int</code></td>
-		<td>Period between automatic &#39;PRAGMA optimize&#39;. Set to 0h to disable.
-		    <br><br>If set to a non-zero interval rqlite will execute PRAGMA OPTIMIZE on the specified interval. This can help SQLite query performance. See the SQLite documentation for more information.
+		<td>Interval between leader checks for tables to ANALYZE. Set to 0h to disable.
+		    <br><br>At each interval the leader asks SQLite which tables would benefit from updated query planner statistics. It replicates a full ANALYZE of those tables through Raft. This can improve query performance but may delay writes while analysis runs. Setting this interval to zero disables scheduling on this node. It still applies analysis requested by another leader.
 </td>
 	</tr>
 	<tr>
@@ -470,6 +470,48 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<th class="col-cli">Flag</th>
 		<th class="col-usage">Usage</th>
+	</tr>
+	<tr>
+		<td><code>-otlp-endpoint</code></td>
+		<td>OpenTelemetry Collector address (host:port) for OTLP metrics over gRPC. Disabled if unset.
+		    <br><br>Set this to the Collector&#39;s OTLP gRPC address, for example &lt;code&gt;collector:4317&lt;/code&gt;, without a URL scheme. Each node exports its own rqlite and Go runtime metrics. The connection uses TLS by default. Check &lt;code&gt;otlp_metrics&lt;/code&gt; in &lt;code&gt;/status&lt;/code&gt; for export counts and the most recent error.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-metrics-interval</code></td>
+		<td>Interval between OTLP metric exports.
+		    <br><br>Set a positive duration such as &lt;code&gt;15s&lt;/code&gt; or &lt;code&gt;1m&lt;/code&gt;. This interval is independent of the web console&#39;s sampling interval.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-insecure</code></td>
+		<td>Use plaintext gRPC without TLS for the OpenTelemetry Collector.
+		    <br><br>Use this when the Collector accepts plaintext gRPC, for example on &lt;code&gt;localhost:4317&lt;/code&gt;. This flag disables encryption and overrides TLS settings from OpenTelemetry environment variables, including &lt;code&gt;OTEL_EXPORTER_OTLP_CERTIFICATE&lt;/code&gt; and &lt;code&gt;OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE&lt;/code&gt;. You cannot combine it with OTLP TLS command-line flags.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-no-verify</code></td>
+		<td>Use TLS but skip verification of the OpenTelemetry Collector certificate.
+		    <br><br>The connection remains encrypted, but rqlite cannot verify the Collector&#39;s identity. For a private CA, use &lt;code&gt;-otlp-ca-cert&lt;/code&gt; to enable verification.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-ca-cert</code></td>
+		<td>Path to the CA certificate file for verifying the OpenTelemetry Collector.
+		    <br><br>Supply a PEM file containing the trusted CA certificates. If unset, rqlite uses the operating system&#39;s trusted CAs.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-cert</code></td>
+		<td>Path to the client certificate for mutual TLS with the OpenTelemetry Collector.
+		    <br><br>Set this together with &lt;code&gt;-otlp-key&lt;/code&gt; when the Collector requires a client certificate.
+</td>
+	</tr>
+	<tr>
+		<td><code>-otlp-key</code></td>
+		<td>Path to the client private key for mutual TLS with the OpenTelemetry Collector.
+		    <br><br>Supply the private key matching the client certificate specified by &lt;code&gt;-otlp-cert&lt;/code&gt;.
+</td>
 	</tr>
 	<tr>
 		<td><code>-cpu-profile</code></td>
