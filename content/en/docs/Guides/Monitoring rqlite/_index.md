@@ -1,170 +1,152 @@
 ---
 title: "Monitoring rqlite"
 linkTitle: "Monitoring rqlite"
-description: "How to monitor rqlite"
+description: "Check node health, investigate recent activity, and send metrics to an OpenTelemetry Collector."
 weight: 50
 ---
-## Status API
-rqlite serves diagnostic and statistical information, as well as detailed information about the underlying Raft system, at `/status`. Assuming the rqlite node is started with default settings you can issue a `curl` command like so to retrieve this information:
+
+- **Is a node ready for traffic?** Use [readiness checks](#readiness-checks) for health probes and the [Nodes API](#nodes-api) to find the Leader and check reachability.
+- **What happened in the last 30 minutes?** Open the [Monitoring tab](#monitoring-tab) on the affected node. No setup is required.
+- **How do I monitor the whole cluster over time?** [Export metrics with OpenTelemetry](#export-metrics-with-opentelemetry) from every node to your monitoring system for dashboards, retention, and alerts.
+
+> The Monitoring tab and detailed OTLP export diagnostics are new in rqlite 10.11.0.
+
+## Monitoring tab
+
+In the node's [web console](/docs/ui/), select **Operations → Monitoring**. You can [open the tab directly on localhost](http://localhost:4001/console/#monitoring) or run `.web` in the rqlite shell to open the connected node's console. Connect directly to the node you want to investigate. A load balancer may send successive requests to different nodes.
+
+Each node automatically samples its own metrics **every 10 seconds** and keeps **up to 30 minutes** of history in an in-memory ring buffer. The console can show what led up to an incident even if it was closed at the time. On restart, the node restores recent samples from its data directory if the node ID is unchanged. Gaps can appear while the node is down.
+
+Start with **rqlite** to compare request load with Raft performance. If requests slowed down, check **SQLite** for a change in database activity and **Go Runtime** for a rise in memory consumption over the same period.
+
+## Export metrics with OpenTelemetry
+
+Each `rqlited` process can send metrics to an OpenTelemetry Collector over OTLP/gRPC. Export is disabled by default. [Configure the Collector](https://opentelemetry.io/docs/collector/configuration/) to accept OTLP over gRPC and include the receiver in a metrics pipeline that sends data to your monitoring system.
+
+### Configure each node
+
+Add `-otlp-endpoint` to each node's existing startup command before the data directory. Use the Collector's `host:port` without a URL scheme or path. This example exports over TLS every 15 seconds.
 
 ```bash
-curl localhost:4001/status?pretty
+rqlited -otlp-endpoint collector.example.com:4317 -otlp-metrics-interval 15s ~/data.1
 ```
 
-The optional `pretty` query parameter formats the JSON response for readability. The output of this endpoint could be periodically written to a monitoring system, allowing the performance of rqlite to be tracked over time.
+For a local Collector listening on a plaintext gRPC port, use `-otlp-insecure`. This example uses the default export interval of **30 seconds**.
 
-You can also request the same status information via the rqlite shell:
+```bash
+rqlited -otlp-endpoint 127.0.0.1:4317 -otlp-insecure ~/data.1
 ```
-$ ./rqlite
-Welcome to the rqlite CLI. Enter ".help" for usage hints.
-127.0.0.1:4001> .status
-build:
-  build_time: unknown
-  commit: unknown
-  version: 5
-  branch: unknown
-http:
-  addr: 127.0.0.1:4001
-  auth: disabled
-  redirect:
-node:
-  start_time: 2019-12-23T22:34:46.215507011-05:00
-  uptime: 16.963009139s
-runtime:
-  num_goroutine: 9
-  version: go1.13
+
+Set `-otlp-metrics-interval` to any positive duration. Changing the export interval leaves the console's 10-second sampling interval unchanged.
+
+| Collector configuration | Flags to add |
+| --- | --- |
+| TLS with a certificate trusted by the operating system | None. rqlite verifies the Collector's certificate by default. |
+| TLS with a private certificate authority | `-otlp-ca-cert /etc/rqlite/ca.pem` |
+| Mutual TLS | Supply both `-otlp-cert /etc/rqlite/client.pem` and `-otlp-key /etc/rqlite/client.key`. Add `-otlp-ca-cert` if needed. |
+| Plaintext gRPC, for example a local Collector | `-otlp-insecure` disables TLS. It cannot be combined with OTLP TLS flags. |
+
+`-otlp-no-verify` keeps the connection encrypted but skips verification of the Collector's identity. For a private CA, use `-otlp-ca-cert` to keep verification enabled.
+
+### Verify delivery
+
+After restarting a node with the new flags, wait at least one export interval. Check the `otlp_metrics` section of `/status` on each node.
+
+```bash
+curl -fsS 'http://localhost:4001/status?key=otlp_metrics&pretty'
+```
+
+- If the command returns `{}`, check that the node started with `-otlp-endpoint`.
+- Look for an increasing `exports` count and a recent `last_success`. `running` tells you whether the exporter is active.
+- If `export_errors` increases, check `last_error`, the endpoint, and the Collector's TLS settings. The last error remains visible after recovery. Compare `last_error_time` with `last_success` to see which happened most recently.
+
+Finally, check your monitoring system for `service.name=rqlite` and group by `service.instance.id` (the node ID). Confirm that every node is reporting. If exports succeed but data is missing, check the Collector's metrics pipeline and its connection to your monitoring system.
+
+If the Collector becomes unavailable, rqlite continues serving requests and attempts a fresh export at the next interval. It does not replay the ring buffer. Alert on missing data from each node so that a break in reporting is visible.
+
+## Readiness checks
+
+Use `/readyz` for a load balancer's health check. HTTP 200 means the node can contact the Leader, its store is ready, and a local database query succeeded.
+
+```bash
+$ curl -fsS http://localhost:4001/readyz
+[+]node ok
+[+]leader ok
+[+]store ok
+[+]db ok
+```
+
+For a liveness probe that only checks whether the HTTP server responds, use `noleader`. This can succeed even when the cluster cannot accept writes.
+
+```bash
+curl -fsS 'http://localhost:4001/readyz?noleader'
+```
+
+A node that fails readiness may still serve reads at _None_ consistency if its local database is accessible. Those reads may be stale.
+
+### sync flag
+
+Use `sync` to wait for a node's commit index to reach the Leader's commit index as of the latest heartbeat received when the check starts. This example sets a 5-second timeout. The default is 30 seconds.
+
+```bash
+curl -fsS 'http://localhost:4001/readyz?sync&timeout=5s'
+```
+
+## Status API
+
+Use `/status` or run `.status` in the rqlite shell to inspect a node's current state, including its uptime, Raft state, and database statistics. Add `pretty` to format the JSON for readability.
+
+```bash
+curl -fsS 'http://localhost:4001/status?pretty'
 ```
 
 ## Nodes API
-The _nodes_ API returns basic information for nodes in the cluster, as seen by the node receiving the _nodes_ request. The receiving node will also check whether it can actually connect to all other nodes in the cluster. This is an effective way to determine the cluster Leader, and the Leader's HTTP API address. It can also be used to check if the cluster is **basically** running -- if the other nodes are reachable, it probably is.
 
-By default, the node only checks if _voting_ nodes are contactable.
+Use `/nodes` or run `.nodes` in the rqlite shell to find the Leader's HTTP address and check which peers the receiving node can reach. By default, the node checks voting nodes only, with a 30-second timeout. If you suspect a network problem, compare the results from different nodes.
 
 ```bash
-curl localhost:4001/nodes?pretty
+curl -fsS 'http://localhost:4001/nodes?pretty'
 
-# Request an improved JSON format, which is easier for parsing.
-curl localhost:4001/nodes?pretty&ver=2
+# Return a nodes array for easier parsing.
+curl -fsS 'http://localhost:4001/nodes?ver=2&pretty'
 
-# Also check read replicas (non-voting nodes).
-curl localhost:4001/nodes?nonvoters&pretty
-
-# Give up if the nodes don't all respond within 5 seconds. Default is 30 seconds.
-curl localhost:4001/nodes?timeout=5s
-```
-
-You can also request the same nodes information via the rqlite shell:
-```
-$ ./rqlite
-Welcome to the rqlite CLI. Enter ".help" for usage hints.
-127.0.0.1:4001> .nodes
-1:
-  api_addr: http://localhost:4001
-  addr: 127.0.0.1:4002
-  reachable: true
-  leader: true
-2:
-  api_addr: http://localhost:4003
-  addr: 127.0.0.1:4004
-  reachable: true
-  leader: false
-3:
-  api_addr: http://localhost:4005
-  addr: 127.0.0.1:4006
-  reachable: true
-  leader: false
+# Include read replicas (non-voting nodes) and set a shorter timeout.
+curl -fsS 'http://localhost:4001/nodes?nonvoters&timeout=5s&pretty'
 ```
 
 ## Leader API
-You can determine the cluster Leader directly via a call to the HTTP API.
-```bash
-$ curl localhost:4001/leader?pretty
-{
-    "id": "1",
-    "api_addr": "http://localhost:4001",
-    "addr": "localhost:4002",
-    "version": "8",
-    "voter": true,
-    "reachable": true,
-    "leader": true,
-    "time": 2.26e-7,
-    "time_s": "402ns"
-}
-```
 
-If you wish to force a Leadership election, you can do so via a direct call to the same HTTP API:
-```bash
-$ curl -XPOST http://localhost:4001/leader
-```
-or optionally explicitly specifying the new Leader:
-```bash
-$ curl -XPOST http://localhost:4001/leader -H "Content-Type: application/json" -d '{"id": "node1"}'
-```
-Alternatively issue `.stepdown` at the rqlite shell.
-
-## Readiness checks
-rqlite nodes serve a "ready" status at `/readyz`. The endpoint will return `HTTP 200 OK` if the node is ready to respond to database requests and cluster management operations. An example request is shown below.
+Use a GET request to find the current Leader directly.
 
 ```bash
-$ curl localhost:4001/readyz
-[+]node ok
-[+]leader ok
-[+]store ok
+curl -fsS 'http://localhost:4001/leader?pretty'
 ```
-If you wish to check if the node is running, and responding to HTTP requests, regardless of Leader status, add `noleader` to the URL. This form may be more useful for automated deployments, which simply need to know if the node is responsive.
-```bash
-$ curl localhost:4001/readyz?noleader
-[+]node ok
-```
-> Strictly speaking `readyz` indicates that the database is ready to respond to all write requests, and all read requests with _Weak_, _Linearizable_, or _Strong_ Read Consistency. An rqlite node can **always** respond to read requests with _None_ consistency, assuming the local database is accessible. Of course, the results you get back from a _None_ request may be quite a bit different from what the rest of the cluster considers _committed_.
 
-### sync flag
-You can tell `/readyz` to block until the node has received the log entry equal to the Leader's Commit Index _as it was set by the latest Heartbeat received from the Leader_. This allows you to check that a node is "caught up" with the Leader. To enable this check add `sync` to the URL. For example:
+**A POST request asks the Leader to step down.** Keep POST requests out of health checks. You can also run `.stepdown` in the rqlite shell.
+
 ```bash
-$ curl localhost:4001/readyz?sync&timeout=5s
-[+]node ok
-[+]leader ok
-[+]store ok
-[+]sync ok
+# Ask the Leader to step down.
+curl -X POST http://localhost:4001/leader
+
+# Alternatively, request a leadership transfer to node1.
+curl -X POST http://localhost:4001/leader -H 'Content-Type: application/json' -d '{"id":"node1"}'
 ```
-In the example above `/readyz` will block, for at most 5 seconds, until the receiving node is in sync with the Leader's Commit Index. The timeout, if not explicitly set, is 30 seconds. If the node receiving such a request is itself the Leader, this flag has no effect as the Leader is always caught up with itself.
 
 ## expvar support
-rqlite also exports [expvar](https://pkg.go.dev/expvar) information, which consists mostly of counters for various rqlite operations. The standard expvar information, as well as some custom information, is exposed. This data can be retrieved like so (assuming the node is started in its default configuration):
+
+Use `/debug/vars` or run `.expvar` in the rqlite shell to inspect current [expvar](https://pkg.go.dev/expvar) counters and Go runtime statistics. Use `key` to select a single section.
 
 ```bash
-curl localhost:4001/debug/vars
+curl -fsS http://localhost:4001/debug/vars
+curl -fsS 'http://localhost:4001/debug/vars?key=http'
 ```
-You can optionally set the query parameter `key` if you wish to retrieve just a subsection of the expvar output e.g. the URL `localhost:4001/debug/vars?key=http` will return just HTTP information.
-
-You can also request the same expvar information via the CLI:
-```
-$ rqlite
-127.0.0.1:4001> .expvar
-cmdline: [./rqlited data]
-db:
-  execute_transactions: 0
-  execution_errors: 1
-  executions: 1
-  queries: 0
-  query_transactions: 0
-http:
-  backups: 0
-  executions: 0
-  queries: 0
-memstats:
-  Mallocs: 8950
-  HeapSys: 2.588672e+06
-  StackInuse: 557056
-  LastGC: 0...
-```
-Similar to the `status` output, the output of this endpoint could be periodically written to a monitoring system, allowing the performance of rqlite to be tracked over time.
 
 ## pprof support
-[pprof](https://golang.org/pkg/net/http/pprof/) information is available if `-http-pprof` is passed to rqlite at launch time. If passed, it can be accessed as follows:
+
+For deeper investigation, start `rqlited` with `-http-pprof` to enable [Go profiling](https://pkg.go.dev/net/http/pprof). Profiling consumes resources and can expose process details. Enable it only when needed.
 
 ```bash
-curl localhost:4001/debug/pprof/cmdline
-curl localhost:4001/debug/pprof/profile
-curl localhost:4001/debug/pprof/symbol
+curl -fsS http://localhost:4001/debug/pprof/cmdline
+curl -fsS http://localhost:4001/debug/pprof/profile -o cpu.pprof
+curl -fsS http://localhost:4001/debug/pprof/symbol
 ```
