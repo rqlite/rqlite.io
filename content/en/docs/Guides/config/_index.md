@@ -38,7 +38,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-http-addr</code></td>
 		<td>HTTP server bind address. To enable HTTPS, set X.509 certificate and key.
-		    <br><br>This is the interface rqlite will listen on for API requests. 0.0.0.0 is an acceptable address and will mean that rqlite will listen on all interfaces. However if you do use 0.0.0.0 you must then set &lt;code&gt;-http-adv-addr&lt;/code&gt; to the actual network address (or hostname) the node can be reached on, as rqlite transmits its HTTP API address in certain circumstances.
+		    <br><br>This is the interface rqlite will listen on for API requests. 0.0.0.0 is an acceptable address and will mean that rqlite will listen on all interfaces. However if you do use 0.0.0.0 you must then set <code>-http-adv-addr</code> to the actual network address (or hostname) the node can be reached on, as rqlite transmits its HTTP API address in certain circumstances.
 </td>
 	</tr>
 	<tr>
@@ -56,7 +56,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-http-pprof</code></td>
 		<td>Enable serving of pprof profiling information over HTTP.
-		    <br><br>When set, Go profiling information is available under &lt;code&gt;/debug/pprof&lt;/code&gt; on the HTTP API. It is disabled by default because profiling data can reveal details of the running process, and capturing a profile consumes resources on the node. Only enable it when you need to profile a node.
+		    <br><br>When set, Go profiling information is available under <code>/debug/pprof</code> on the HTTP API. It is disabled by default because profiling data can reveal details of the running process, and capturing a profile consumes resources on the node. Only enable it when you need to profile a node.
 </td>
 	</tr>
 </table>
@@ -165,7 +165,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-raft-addr</code></td>
 		<td>Raft communication bind address.
-		    <br><br>This is the interface rqlite will listen on for connections from other nodes, as part of managing Raft consensus. 0.0.0.0 is an acceptable address and will mean that `rqlite` will listen on all interfaces. However if you do use 0.0.0.0 you must then set &lt;code&gt;-raft-adv-addr&lt;/code&gt; to the actual network address (or hostname) the node can be reached on, as rqlite transmits its Raft network address to other nodes.
+		    <br><br>This is the interface rqlite will listen on for connections from other nodes, as part of managing Raft consensus. 0.0.0.0 is an acceptable address and will mean that <code>rqlite</code> will listen on all interfaces. However if you do use 0.0.0.0 you must then set <code>-raft-adv-addr</code> to the actual network address (or hostname) the node can be reached on, as rqlite transmits its Raft network address to other nodes.
 </td>
 	</tr>
 	<tr>
@@ -392,7 +392,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-query-log</code></td>
 		<td>Set to &#39;stderr&#39; to log every SQL statement, or to path of query-log config file. If not set, query logging not enabled.
-		    <br><br>Query logging records each SQL statement executed by SQLite, along with its execution time. If the value is `stderr` then every statement is logged to standard error. Otherwise the value is interpreted as the path to a JSON configuration file. The file supports `min_duration`, the minimum execution time in nanoseconds a statement must take before it is logged (default 1 second, set to 0 to log every statement), and `no_expanded_sql`, which when true logs the SQL text as written rather than with bound parameter values filled in.
+		    <br><br>Query logging records each SQL statement executed by SQLite, along with its execution time. If the value is <code>stderr</code> then every statement is logged to standard error. Otherwise the value is interpreted as the path to a JSON configuration file. The file supports <code>min_duration</code>, the minimum execution time in nanoseconds a statement must take before it is logged (default 1 second, set to 0 to log every statement), and <code>no_expanded_sql</code>, which when true logs the SQL text as written rather than with bound parameter values filled in.
 </td>
 	</tr>
 </table>
@@ -474,25 +474,25 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-otlp-endpoint</code></td>
 		<td>OpenTelemetry Collector address (host:port) for OTLP metrics over gRPC. Disabled if unset.
-		    <br><br>Set this to the Collector&#39;s OTLP gRPC address, for example &lt;code&gt;collector:4317&lt;/code&gt;, without a URL scheme. Each node exports its own rqlite and Go runtime metrics. The connection uses TLS by default. Check &lt;code&gt;otlp_metrics&lt;/code&gt; in &lt;code&gt;/status&lt;/code&gt; for export counts and the most recent error.
+		    <br><br>Set this to the Collector&#39;s OTLP gRPC address, for example <code>collector:4317</code>, without a URL scheme. Each node exports its own rqlite and Go runtime metrics. The connection uses TLS by default. Check <code>otlp_metrics</code> in <code>/status</code> for export counts and the most recent error.
 </td>
 	</tr>
 	<tr>
 		<td><code>-otlp-metrics-interval</code></td>
 		<td>Interval between OTLP metric exports.
-		    <br><br>Set a positive duration such as &lt;code&gt;15s&lt;/code&gt; or &lt;code&gt;1m&lt;/code&gt;. This interval is independent of the web console&#39;s sampling interval.
+		    <br><br>Set a positive duration such as <code>15s</code> or <code>1m</code>. This interval is independent of the web console&#39;s sampling interval.
 </td>
 	</tr>
 	<tr>
 		<td><code>-otlp-insecure</code></td>
 		<td>Use plaintext gRPC without TLS for the OpenTelemetry Collector.
-		    <br><br>Use this when the Collector accepts plaintext gRPC, for example on &lt;code&gt;localhost:4317&lt;/code&gt;. This flag disables encryption and overrides TLS settings from OpenTelemetry environment variables, including &lt;code&gt;OTEL_EXPORTER_OTLP_CERTIFICATE&lt;/code&gt; and &lt;code&gt;OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE&lt;/code&gt;. You cannot combine it with OTLP TLS command-line flags.
+		    <br><br>Use this when the Collector accepts plaintext gRPC, for example on <code>localhost:4317</code>. This flag disables encryption and overrides TLS settings from OpenTelemetry environment variables, including <code>OTEL_EXPORTER_OTLP_CERTIFICATE</code> and <code>OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE</code>. You cannot combine it with OTLP TLS command-line flags.
 </td>
 	</tr>
 	<tr>
 		<td><code>-otlp-no-verify</code></td>
 		<td>Use TLS but skip verification of the OpenTelemetry Collector certificate.
-		    <br><br>The connection remains encrypted, but rqlite cannot verify the Collector&#39;s identity. For a private CA, use &lt;code&gt;-otlp-ca-cert&lt;/code&gt; to enable verification.
+		    <br><br>The connection remains encrypted, but rqlite cannot verify the Collector&#39;s identity. For a private CA, use <code>-otlp-ca-cert</code> to enable verification.
 </td>
 	</tr>
 	<tr>
@@ -504,13 +504,13 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-otlp-cert</code></td>
 		<td>Path to the client certificate for mutual TLS with the OpenTelemetry Collector.
-		    <br><br>Set this together with &lt;code&gt;-otlp-key&lt;/code&gt; when the Collector requires a client certificate.
+		    <br><br>Set this together with <code>-otlp-key</code> when the Collector requires a client certificate.
 </td>
 	</tr>
 	<tr>
 		<td><code>-otlp-key</code></td>
 		<td>Path to the client private key for mutual TLS with the OpenTelemetry Collector.
-		    <br><br>Supply the private key matching the client certificate specified by &lt;code&gt;-otlp-cert&lt;/code&gt;.
+		    <br><br>Supply the private key matching the client certificate specified by <code>-otlp-cert</code>.
 </td>
 	</tr>
 	<tr>
@@ -520,7 +520,7 @@ Flags are grouped by topic below. Pass `-h` to `rqlited` to print the same infor
 	<tr>
 		<td><code>-mem-profile</code></td>
 		<td>Path to file for memory profiling information.
-		    <br><br>If set then memory profile information will be written to a file at the given path. This information can then be analyzed using the `go tool pprof`.
+		    <br><br>If set then memory profile information will be written to a file at the given path. This information can then be analyzed using the <code>go tool pprof</code>.
 </td>
 	</tr>
 	<tr>
