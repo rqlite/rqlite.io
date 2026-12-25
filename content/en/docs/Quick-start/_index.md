@@ -31,9 +31,9 @@ brew install rqlite
 
 ## Inserting records
 Let's insert some records using the [rqlite shell](/docs/cli), using standard SQLite commands.
-```
+```sql
 $ rqlite
-127.0.0.1:4001> CREATE TABLE foo (id INTEGER NOT NULL PRIMARY KEY, name TEXT)
+localhost:4001> CREATE TABLE foo (id INTEGER NOT NULL PRIMARY KEY, name TEXT)
 1 row affected (0.000668 sec)
 127.0.0.1:4001> .schema
 +-----------------------------------------------------------------------------+
@@ -41,7 +41,7 @@ $ rqlite
 +-----------------------------------------------------------------------------+
 | CREATE TABLE foo (id INTEGER NOT NULL PRIMARY KEY, name TEXT)               |
 +-----------------------------------------------------------------------------+
-127.0.0.1:4001> INSERT INTO foo(name) VALUES("fiona")
+localhost:4001> INSERT INTO foo(name) VALUES("fiona")
 1 row affected
 127.0.0.1:4001> SELECT * FROM foo
 +----+-------+
@@ -49,6 +49,11 @@ $ rqlite
 +----+-------+
 | 1  | fiona |
 +----+-------+
+```
+### Built-in web console
+Launch a web browser automatically connected to the [rqlite web console](/docs/ui/) like so:
+```sql
+localhost:4001> .web
 ```
 
 ## Forming a cluster
