@@ -94,7 +94,7 @@ Each user can be granted one or more of the following permissions:
 - _leader-ops_: user can perform Leader-related operations via `/leader`.
 - _load_: user may load a SQLite dump file into a node via the `/db/load` or `/boot` endpoints. Note that this permission also implicitly grants _execute_ permission.
 - _promote_: user can promote a non-voting node to a voter.
-- _query_: user may access the query endpoint at `/db/query` and the SQL rewriting endpoint at `/db/sql`.
+- _query_: user may access the query endpoint at `/db/query`.
 - _ready_: user can retrieve node readiness via `/readyz`.
 - _remove_: user can remove a node from a cluster. If a node performs an auto-remove on shutdown, then the `-join-as` user must have this permission.
 - _snapshot_: user may initiate a Raft Snapshot via the endpoint `/snapshot`.

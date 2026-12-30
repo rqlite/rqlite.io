@@ -20,7 +20,7 @@ Random values raise the same question. If the orders table also gave each order 
 
 ## How rqlite solves this problem
 
-rqlite stores your SQL in the Raft log exactly as you sent it. The node that receives a write also records two things with it, even if it forwards the request to the leader: its current time, and a random seed.
+rqlite stores your SQL in the Raft log exactly as you sent it. The node that receives a write records a timestamp for each statement and a random seed for the request, even if it forwards the request to the leader.
 
 **Time.** When the new node replays Monday's insert on Friday, rqlite sets SQLite's clock to the recorded time for the duration of the statement. The order keeps its Monday timestamp on every node. This is what rqlite calls *clock pinning*.
 
@@ -58,10 +58,8 @@ All the statements in one request draw their values from a single sequence, whic
 | Request | How SQLite gets the current time and random values |
 | --- | --- |
 | `/db/execute` | Each statement uses its recorded time, and the request's recorded seed. |
-| `/db/execute?queue` | Each queued entry keeps its original timestamp when requests are batched, and each batch gets a seed. Queued writes are always handled this way, even with `norwtime` or `norwrandom`. |
+| `/db/execute?queue` | Each queued entry keeps its original timestamp when requests are batched, and each batch gets a seed. |
 | `/db/request` | When the request goes through the Raft log, every statement uses the recorded time and seed, including a `SELECT` in the same request as a write. A read-only request served without going through the log uses the executing node's clock and random values. |
-| `/db/load` | SQL text uses the script's recorded time and seed. Loading a binary SQLite database copies the stored values. |
-| `/db/query` | The read connection uses the executing node's clock and random values. With explicit `level=strong`, rqlite instead rewrites recognized time and random expressions in the query text before execution, unless you specify `norwtime`, `norwrandom`, or `noparse`. |
 
 With `?transaction`, SQLite can also write rows during commit. For example, flushing an FTS5 index can fire a trigger that inserts an audit row. Those writes use the timestamp of the last statement executed in the request, and continue the request's sequence of random values.
 
@@ -73,11 +71,7 @@ If a table reaches the largest row ID SQLite allows, [SQLite chooses the row ID]
 
 ### Reads
 
-A query does not change the database, so rqlite leaves it to the node which serves it. `SELECT datetime('now')` returns that node's time, and `SELECT RANDOM()` returns a new value each time it is run, as you would expect.
-
-### Turning it off
-
-To let each node use its own clock for a write, add `?norwtime` to an ordinary `/db/execute`, `/db/request`, or SQL-text `/db/load` request. To let each node generate its own random values, add `?norwrandom`. With these options, a write which depends on the time or on random values can store different values on different nodes. Skipping SQL parsing with `?noparse` leaves both clock pinning and seeding enabled.
+When you use `/db/query`, rqlite passes your SQL unchanged to SQLite, even with [strong read consistency](/docs/api/read-consistency/#strong). `SELECT datetime('now')` returns the time on the node serving the query, and `SELECT RANDOM()` generates a new value each time it runs.
 
 ### Local time
 
@@ -89,6 +83,6 @@ For a [SQLite extension](/docs/guides/extensions/), where a function gets its ti
 
 ## Credits
 
-In earlier releases rqlite handled non-deterministic statements by parsing and rewriting the SQLite statements. Many thanks to [Ben Johnson](https://github.com/benbjohnson) who wrote the SQLite parser that rqlite used during those earlier releases.
+Many thanks to [Ben Johnson](https://github.com/benbjohnson) for writing the library that earlier releases of rqlite used to handle non-deterministic SQL.
 
 [^1]:In other words, rqlite performs _statement-based replication_
