@@ -60,7 +60,6 @@ All the statements in one request draw their values from a single sequence, whic
 | `/db/execute` | Each statement uses its recorded time, and the request's recorded seed. |
 | `/db/execute?queue` | Each queued entry keeps its original timestamp when requests are batched, and each batch gets a seed. |
 | `/db/request` | When the request goes through the Raft log, every statement uses the recorded time and seed, including a `SELECT` in the same request as a write. A read-only request served without going through the log uses the executing node's clock and random values. |
-| `/db/load` | SQL text uses the script's recorded time and seed. Loading a binary SQLite database copies the stored values. |
 
 With `?transaction`, SQLite can also write rows during commit. For example, flushing an FTS5 index can fire a trigger that inserts an audit row. Those writes use the timestamp of the last statement executed in the request, and continue the request's sequence of random values.
 
