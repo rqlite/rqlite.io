@@ -382,7 +382,9 @@ The _Unified Endpoint_ supports transactions, Associative responses, [Read Consi
 
 ## PRAGMA Directives
 
-You can use [SQLite `PRAGMA` directives](https://www.sqlite.org/pragma.html) to inspect the database and change selected settings. rqlite maintains separate [lists of allowed PRAGMAs](#allowed-pragmas) for its read-only connections (readers) and its read-write connection (writer). Even a PRAGMA that only returns information may require the writer.
+Certain [SQLite `PRAGMA` directives](https://www.sqlite.org/pragma.html) can cause undefined behavior in rqlite. To prevent this, rqlite blocks all PRAGMAs by default and explicitly allows only those known to be safe. Some settings are read-only. For example, you can inspect the journal mode with `PRAGMA journal_mode`, but you can't change it.
+
+rqlite maintains separate [lists of allowed PRAGMAs](#allowed-pragmas) for its read-only connections (readers) and its read-write connection (writer). Even a PRAGMA that only returns information may require the writer.
 
 - `/db/query` uses a reader at every [read consistency level](/docs/api/read-consistency/).
 - `/db/execute` uses the writer. Use it to change a setting. It doesn't return rows from PRAGMAs.
