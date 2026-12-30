@@ -421,19 +421,12 @@ curl -XPOST 'localhost:4001/db/request' -H 'Content-Type: application/json' \
 
 ### Allowed PRAGMAs
 
-rqlite **denies every PRAGMA omitted from the table**, including unknown names. `PRAGMA pragma_list` reports the directives SQLite supports, including ones rqlite blocks.
+For the full lists of allowed PRAGMAs, see [`db/pragma.go`](https://github.com/rqlite/rqlite/blob/master/db/pragma.go). Look up the directive in `readerPragmas` or `writerPragmas`, depending on the connection.
 
-- **Full** allows the forms SQLite supports, including arguments. For example, a reader can run `PRAGMA table_info(foo)` because the argument names the table to inspect.
-- **No argument** allows only the plain form, such as `PRAGMA journal_mode`. Both `PRAGMA journal_mode=DELETE` and `PRAGMA journal_mode(DELETE)` are blocked.
-- **Denied** blocks all forms, even without an argument.
+- `ReadOnly` allows the directive without an argument. For example, you can run `PRAGMA journal_mode`, but rqlite blocks both `PRAGMA journal_mode=DELETE` and `PRAGMA journal_mode(DELETE)`.
+- `FullAccess` allows arguments, including table names in queries such as `PRAGMA table_info(foo)`.
 
-| Reader | Writer | PRAGMAs |
-| --- | --- | --- |
-| Full | Full | `foreign_key_check`, `foreign_key_list`, `index_info`, `index_list`, `index_xinfo`, `table_info`, `table_list`, `table_xinfo` |
-| No argument | Full | `application_id`, `foreign_keys`, `user_version` |
-| Denied | Full | `analysis_limit`, `defer_foreign_keys`, `integrity_check`, `quick_check` |
-| No argument | No argument | `compile_options`, `database_list`, `data_version`, `encoding`, `full_column_names`, `function_list`, `ignore_check_constraints`, `journal_mode`, `module_list`, `page_count`, `page_size`, `pragma_list`, `query_only`, `read_uncommitted`, `recursive_triggers`, `schema_version`, `short_column_names`, `synchronous`, `wal_autocheckpoint` |
-| Denied | No argument | `auto_vacuum`, `automatic_index`, `busy_timeout`, `cache_size`, `cache_spill`, `cell_size_check`, `checkpoint_fullfsync`, `collation_list`, `count_changes`, `freelist_count`, `fullfsync`, `hard_heap_limit`, `journal_size_limit`, `legacy_alter_table`, `locking_mode`, `max_page_count`, `mmap_size`, `secure_delete`, `soft_heap_limit`, `temp_store`, `threads`, `trusted_schema` |
+If neither list for that connection includes the directive, rqlite denies it. `PRAGMA pragma_list` reports the directives SQLite supports, including ones rqlite blocks.
 
 The same restrictions apply when you use a PRAGMA as a table-valued function. For example, a reader can run `SELECT * FROM pragma_table_info('foo')` but can't run `SELECT * FROM pragma_cache_size`.
 
