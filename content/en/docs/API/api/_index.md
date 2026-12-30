@@ -382,73 +382,85 @@ The _Unified Endpoint_ supports transactions, Associative responses, [Read Consi
 
 ## PRAGMA Directives
 
-You can issue [`PRAGMA`](https://www.sqlite.org/pragma.html) directives to rqlite, and they will be passed to the underlying SQLite database. Certain `PRAGMA` directives, which alter the operation of the SQLite database, may not make sense in the context of rqlite -- and some `PRAGMA` directives may cause rqlite to fail. `PRAGMA` directives which just return information about the SQLite database, without changing its operation, are always safe.
+You can use [SQLite `PRAGMA` directives](https://www.sqlite.org/pragma.html) to inspect the database and change selected settings. rqlite maintains separate [lists of allowed PRAGMAs](#allowed-pragmas) for its read-only connections (readers) and its read-write connection (writer). Even a PRAGMA that only returns information may require the writer.
 
-Certain `PRAGMA` directives will interfere with the proper operation of rqlite. They are:
-- `PRAGMA journal_mode` - rqlite **requires** the SQLite database to be in WAL mode at all times. Don't change the _journaling_ mode.
-- `PRAGMA wal_checkpoint` - rqlite **requires exclusive control over the WAL**. Don't checkpoint rqlite.
-- `PRAGMA wal_autocheckpoint=N` - rqlite **requires exclusive control over the WAL**. Don't modify WAL checkpointing.
-- `PRAGMA synchronous=N` - Don't change how rqlite writes to disk.
-- `PRAGMA optimize` - Don't explicitly optimize the database as it can result in different query statistics on each node. Instead let rqlite [automatically optimize](/docs/guides/performance/) the database for you.
-> rqlite checks all requests for the presence of prohibited `PRAGMA` statements. If it detects such a statement it will return an error.
-
-If you have a question about a particular `PRAGMA` command, you should discuss it on the [rqlite Slack](https://www.rqlite.io/join-slack), or ask a question on [GitHub](https://github.com/rqlite/rqlite/).
+- `/db/query` uses a reader at every [read consistency level](/docs/api/read-consistency/).
+- `/db/execute` uses the writer. Use it to change a setting. It doesn't return rows from PRAGMAs.
+- The [Unified Endpoint](#unified-endpoint) (`/db/request`) uses the writer for the entire request if any statement requires the writer or if you specify `level=strong`. Otherwise it uses a reader. The rqlite CLI uses this endpoint by default.
 
 ### Issuing a `PRAGMA` directive
-The rqlite CLI supports issuing many `PRAGMA` directives. For example:
+
+For example, an application can store its schema version in `user_version`. Set it through `/db/execute` and read it back through `/db/query`.
+
+```bash
+curl -XPOST 'localhost:4001/db/execute' -H 'Content-Type: application/json' \
+  -d '["PRAGMA user_version=7"]'
 ```
-127.0.0.1:4001> pragma compile_options
-+----------------------------+
-| compile_options            |
-+----------------------------+
-| COMPILER=gcc-16.1.0         |
-+----------------------------+
-| DEFAULT_WAL_SYNCHRONOUS=1  |
-+----------------------------+
-| ENABLE_DBSTAT_VTAB         |
-+----------------------------+
-| ENABLE_FTS3                |
-+----------------------------+
-| ENABLE_FTS3_PARENTHESIS    |
-+----------------------------+
-| ENABLE_JSON1               |
-+----------------------------+
-| ENABLE_RTREE               |
-+----------------------------+
-| ENABLE_UPDATE_DELETE_LIMIT |
-+----------------------------+
-| OMIT_DEPRECATED            |
-+----------------------------+
-| OMIT_SHARED_CACHE          |
-+----------------------------+
-| SYSTEM_MALLOC              |
-+----------------------------+
-| THREADSAFE=1               |
-+----------------------------+
+```json
+{"results":[{}]}
 ```
 
-`PRAGMA` directives may also be issued using the `/db/execute`, `/db/query`, or `/db/request` endpoint. For example:
 ```bash
-$ curl -G 'localhost:4001/db/query?pretty&timings' --data-urlencode 'q=PRAGMA foreign_keys'
+curl -G 'localhost:4001/db/query' --data-urlencode 'q=PRAGMA user_version'
+```
+```json
+{"results":[{"columns":["user_version"],"types":["integer"],"values":[[7]]}]}
+```
+
+To get rows from a PRAGMA that requires the writer, use `/db/request`. For example, rqlite routes `PRAGMA integrity_check` to the writer even though it only reports the result of a check.
+
+```bash
+curl -XPOST 'localhost:4001/db/request' -H 'Content-Type: application/json' \
+  -d '["PRAGMA integrity_check"]'
+```
+```json
+{"results":[{"columns":["integrity_check"],"types":["text"],"values":[["ok"]]}]}
+```
+
+> Some settings apply only to the SQLite connection that executes the statement. For example, `PRAGMA foreign_keys=ON` on the writer doesn't change what `PRAGMA foreign_keys` returns on a reader. To enable foreign key enforcement across the cluster, start every node with [`-fk`](/docs/guides/config/#sqlite-database).
+
+### Allowed PRAGMAs
+
+rqlite **denies every PRAGMA omitted from the table**, including unknown names. `PRAGMA pragma_list` reports the directives SQLite supports, including ones rqlite blocks.
+
+- **Full** allows the forms SQLite supports, including arguments. For example, a reader can run `PRAGMA table_info(foo)` because the argument names the table to inspect.
+- **No argument** allows only the plain form, such as `PRAGMA journal_mode`. Both `PRAGMA journal_mode=DELETE` and `PRAGMA journal_mode(DELETE)` are blocked.
+- **Denied** blocks all forms, even without an argument.
+
+| Reader | Writer | PRAGMAs |
+| --- | --- | --- |
+| Full | Full | `foreign_key_check`, `foreign_key_list`, `index_info`, `index_list`, `index_xinfo`, `table_info`, `table_list`, `table_xinfo` |
+| No argument | Full | `application_id`, `foreign_keys`, `user_version` |
+| Denied | Full | `analysis_limit`, `defer_foreign_keys`, `integrity_check`, `quick_check` |
+| No argument | No argument | `compile_options`, `database_list`, `data_version`, `encoding`, `full_column_names`, `function_list`, `ignore_check_constraints`, `journal_mode`, `module_list`, `page_count`, `page_size`, `pragma_list`, `query_only`, `read_uncommitted`, `recursive_triggers`, `schema_version`, `short_column_names`, `synchronous`, `wal_autocheckpoint` |
+| Denied | No argument | `auto_vacuum`, `automatic_index`, `busy_timeout`, `cache_size`, `cache_spill`, `cell_size_check`, `checkpoint_fullfsync`, `collation_list`, `count_changes`, `freelist_count`, `fullfsync`, `hard_heap_limit`, `journal_size_limit`, `legacy_alter_table`, `locking_mode`, `max_page_count`, `mmap_size`, `secure_delete`, `soft_heap_limit`, `temp_store`, `threads`, `trusted_schema` |
+
+The same restrictions apply when you use a PRAGMA as a table-valued function. For example, a reader can run `SELECT * FROM pragma_table_info('foo')` but can't run `SELECT * FROM pragma_cache_size`.
+
+### Handling blocked PRAGMAs
+
+Check both the top-level response and individual [statement results](#handling-errors) for errors, even if the HTTP status is `200`.
+
+**Request error.** rqlite manages the write-ahead log (WAL) and [database optimization](/docs/guides/performance/#optimizing-for-query-performance). It rejects the entire request if it detects `PRAGMA wal_checkpoint` or `PRAGMA optimize`, even without arguments. Attempts to change `journal_mode`, `wal_autocheckpoint`, `synchronous`, or `query_only` produce the same error.
+
+```json
+{"results":[],"error":"disallowed pragma"}
+```
+
+**Statement error.** If the connection denies a PRAGMA, look for `not authorized` and SQLite error code `23` (`SQLITE_AUTH`) in that statement's result. For example, sending `PRAGMA cache_size` to `/db/query` returns the following response.
+
+```json
 {
     "results": [
         {
-            "columns": [
-                "foreign_keys"
-            ],
-            "types": [
-                ""
-            ],
-            "values": [
-                [
-                    0
-                ]
-            ],
-            "time": 0.000070499
+            "error": "not authorized",
+            "error_v2": {
+                "message": "not authorized",
+                "sqlite": {"code": 23, "extended_code": 23}
+            }
         }
-    ],
-    "time": 0.000540857
-}$
+    ]
+}
 ```
 
 ## Technical details
